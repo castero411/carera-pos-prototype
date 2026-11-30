@@ -4,6 +4,7 @@
 
 - Latest (v2): https://castero411.github.io/carera-pos-prototype/
 - First round (three variants, Arabic only): https://castero411.github.io/carera-pos-prototype/v1.html
+- Printed documents mock: [print.html](https://castero411.github.io/carera-pos-prototype/print.html) (Client invoice, Workshop slip, Lens order sheet; switch paper size and language, then Print).
 
 ## Things to try (v2)
 

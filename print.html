@@ -1,0 +1,206 @@
+<!doctype html>
+<!--
+  PROTOTYPE — throwaway mock of the three POS printed documents (POS Req 9, 10.5–10.6, 11.3).
+  Mock data only. Lives on branch prototype/pos-counter-sale; never merged.
+  ?doc=invoice|slip|sheet  ?paper=A6|A5|A4|A3  ?lang=ar|en (slip and sheet only; the invoice is always bilingual)
+-->
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>POS print mocks</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--fg:#171717;--muted:#52525b;--border:#d4d4d4;--soft:#f4f4f5;--primary:#e00000;--brand:#fc0000;--font:"Inter","Noto Sans Arabic",sans-serif}
+*{box-sizing:border-box}
+body{margin:0;font-family:var(--font);color:var(--fg);background:#e5e5e5}
+.bar{position:sticky;top:0;z-index:5;display:flex;gap:16px;flex-wrap:wrap;align-items:center;padding:10px 16px;background:#fff;border-bottom:1px solid var(--border);font-size:14px}
+.bar .grp{display:flex;gap:4px;align-items:center}
+.bar button{height:36px;padding-inline:12px;border:1px solid var(--border);border-radius:8px;background:#fff;font:inherit;cursor:pointer}
+.bar button.on{background:var(--fg);color:#fff;border-color:var(--fg)}
+.bar .print{background:var(--primary);color:#fff;border-color:var(--primary);font-weight:600}
+.tag{border:1px dashed #a1a1aa;border-radius:8px;padding:4px 8px;color:var(--muted)}
+.stage{padding:24px;display:flex;justify-content:center}
+/* Paper preview: true mm size, content flows to fill it */
+.paper{background:#fff;box-shadow:0 4px 20px rgb(0 0 0/.15);padding:10mm;font-size:var(--base);line-height:1.45}
+.paper[data-p=A6]{width:105mm;min-height:148mm;--base:8.5pt}
+.paper[data-p=A5]{width:148mm;min-height:210mm;--base:9.5pt}
+.paper[data-p=A4]{width:210mm;min-height:297mm;--base:11pt}
+.paper[data-p=A3]{width:297mm;min-height:420mm;--base:14pt}
+h1,h2,h3{margin:0;line-height:1.25}
+.row{display:flex;justify-content:space-between;gap:1em;align-items:flex-start}
+.muted{color:var(--muted)}
+.big{font-size:1.9em;font-weight:700}
+.ltr{direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;margin-block:.6em}
+th,td{border-bottom:1px solid var(--border);padding:.35em .4em;text-align:start;vertical-align:top}
+th{font-weight:600;font-size:.85em;color:var(--muted)}
+td.n,th.n{text-align:end;font-variant-numeric:tabular-nums}
+.sep{border:0;border-top:1.5px solid var(--fg);margin:.8em 0}
+.box{border:1.5px solid var(--fg);border-radius:6px;padding:.6em}
+.rx{direction:ltr;font-size:1.25em;margin:.4em 0}
+.rx th,.rx td{text-align:center;border:1px solid var(--fg)}
+.rx td:first-child{font-weight:700}
+.totals td{border:0;padding:.2em .4em}
+.totals tr.strong td{font-weight:700;font-size:1.15em;border-top:1.5px solid var(--fg)}
+.logo{display:inline-block;border:2px solid var(--brand);color:var(--brand);border-radius:999px;padding:.1em .8em;font-weight:700;letter-spacing:.15em;font-family:Inter,sans-serif}
+.order{break-inside:avoid;padding-block:.6em;border-bottom:1.5px dashed var(--fg)}
+.order:last-child{border-bottom:0}
+.note{font-size:.9em}
+@media print{
+  .bar{display:none}
+  body{background:#fff}
+  .stage{padding:0}
+  .paper{box-shadow:none;width:auto;min-height:0;padding:0}
+  @page{margin:10mm}
+}
+</style>
+</head>
+<body>
+<div class="bar">
+  <span class="tag">PROTOTYPE · mock data · throwaway</span>
+  <div class="grp" id="docs"></div>
+  <div class="grp" id="papers"></div>
+  <div class="grp" id="langs"></div>
+  <button class="print" onclick="window.print()">Print / Save as PDF</button>
+</div>
+<div class="stage"><div class="paper" id="paper"></div></div>
+
+<script>
+const q = new URLSearchParams(location.search)
+const S = { doc: q.get("doc") || "invoice", paper: q.get("paper") || "A5", lang: q.get("lang") || "ar" }
+
+const RANGE = { invoice: ["A5", "A4", "A3"], slip: ["A6", "A5", "A4"], sheet: ["A5", "A4", "A3"] }
+const DOCS = { invoice: "Client invoice", slip: "Workshop slip", sheet: "Lens order sheet" }
+
+// ---- mock data (shaped like GET /pos/invoices/:id and GET /pos/orders/:id) ----
+const company = { name: ["كاريرا فيجن للبصريات", "Carera Vision Optics"], cr: "123456", tax: "987-654-321" }
+const branch = { code: "B01", name: ["فرع مدينة نصر", "Nasr City branch"], address: ["١٢ شارع عباس العقاد، مدينة نصر، القاهرة", "12 Abbas El Akkad St, Nasr City, Cairo"], phone: "0222746000" }
+const invoice = {
+  number: "B01-000123", date: "30/11/2026 14:32", seller: "Mona Adel", client: { name: "أحمد سامي", phone: "01001234567" },
+  lines: [
+    { name: "Ray-Ban RB5154 Clubmaster", qty: 1, unit: 3200.00 },
+    { name: "Essilor Varilux Comfort 1.6", qty: 2, unit: 1650.00 },
+    { name: "Microfiber case", qty: 1, unit: 150.00 },
+  ],
+  subtotal: 6650.00, discount: 650.00, total: 6000.00,
+  insurer: { name: "مصر للتأمين / Misr Insurance", coverage: 30, share: 1800.00 }, client_share: 4200.00,
+  payments: [{ type: ["نقدي", "Cash"], amount: 2000.00, date: "30/11/2026" }], balance: 2200.00,
+}
+const orders = [
+  { number: "B01-O-000045", date: "30/11/2026", client: "أحمد سامي", invoice: "B01-000123",
+    lines: [{ name: "Essilor Varilux Comfort 1.6", brand: "Essilor", type: "progressive", desc: "1.6 index, anti-reflective, blue filter", qty: 2 }],
+    rx: { R: ["-2.25", "-0.75", "180", "+2.00"], L: ["-2.00", "-0.50", "175", "+2.00"], pd: "63.5", notes: "Frame: Ray-Ban RB5154, fitting height 18 mm" },
+    notes: "Client collects Thursday" },
+  { number: "B01-O-000046", date: "30/11/2026", client: "Sara Hassan", invoice: "B01-000124",
+    lines: [{ name: "Hoya Nulux 1.5", brand: "Hoya", type: "single_vision", desc: "1.5 index, hard coat", qty: 2 }],
+    rx: { R: ["+1.25", "0.00", "—", "—"], L: ["+1.50", "-0.25", "90", "—"], pd: "61.0", notes: "" },
+    notes: "" },
+]
+
+// ---- strings for slip/sheet (staff language) ----
+const T = {
+  slip: ["ورقة الورشة", "Workshop slip"], sheet: ["ورقة طلب العدسات", "Lens order sheet"], order: ["أمر رقم", "Order"],
+  client: ["العميل", "Client"], date: ["التاريخ", "Date"], invoiceNo: ["فاتورة", "Invoice"], lens: ["العدسة", "Lens"], brand: ["الماركة", "Brand"],
+  type: ["النوع", "Type"], desc: ["الوصف", "Description"], qty: ["الكمية", "Qty"], rx: ["المقاس", "Prescription"], pdL: ["المسافة بين الحدقتين", "PD"],
+  rxNotes: ["ملاحظات المقاس", "Prescription notes"], notes: ["ملاحظات الأمر", "Order notes"], generated: ["تاريخ الإنشاء", "Generated"], count: ["عدد الأوامر", "Orders"],
+  single_vision: ["أحادية البؤرة", "Single vision"], progressive: ["متعددة البؤر", "Progressive"], bifocal: ["ثنائية البؤرة", "Bifocal"], office: ["مكتبية", "Office"],
+}
+const t = k => T[k][S.lang === "ar" ? 0 : 1]
+const money = n => n.toLocaleString("en-EG-u-nu-latn", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const bi = (ar, en) => `${ar} / ${en}`
+const ltr = s => `<span class="ltr">${s}</span>`
+
+function invoiceDoc() {
+  const i = invoice
+  return `
+  <div dir="rtl" lang="ar">
+    <div class="row">
+      <div>
+        <h2>${company.name[0]}</h2><div class="muted">${company.name[1]}</div>
+        <div class="note">${bi("سجل تجاري", "C.R.")}: ${ltr(company.cr)} · ${bi("بطاقة ضريبية", "Tax card")}: ${ltr(company.tax)}</div>
+      </div>
+      <span class="logo">CARERA VISION</span>
+    </div>
+    <div class="note" style="margin-top:.4em">${branch.name[0]} · ${branch.address[0]} · ${ltr(branch.phone)}</div>
+    <hr class="sep">
+    <div class="row">
+      <div><b>${bi("فاتورة", "Invoice")}</b> ${ltr(i.number)}<br>${bi("التاريخ", "Date")}: ${ltr(i.date)}<br>${bi("البائع", "Seller")}: ${i.seller}</div>
+      <div><b>${bi("العميل", "Client")}</b>: ${i.client.name}<br>${bi("الهاتف", "Phone")}: ${ltr(i.client.phone)}</div>
+    </div>
+    <table>
+      <thead><tr><th>${bi("الصنف", "Item")}</th><th class="n">${bi("الكمية", "Qty")}</th><th class="n">${bi("سعر الوحدة", "Unit price")}</th><th class="n">${bi("الإجمالي", "Total")}</th></tr></thead>
+      <tbody>${i.lines.map(l => `<tr><td dir="ltr" style="text-align:start">${l.name}</td><td class="n">${l.qty}</td><td class="n">${money(l.unit)}</td><td class="n">${money(l.unit * l.qty)}</td></tr>`).join("")}</tbody>
+    </table>
+    <table class="totals">
+      <tr><td>${bi("المجموع الفرعي", "Subtotal")}</td><td class="n">${money(i.subtotal)}</td></tr>
+      <tr><td>${bi("الخصم", "Discount")}</td><td class="n">− ${money(i.discount)}</td></tr>
+      <tr class="strong"><td>${bi("الإجمالي", "Total")} (${bi("ج.م", "EGP")})</td><td class="n">${money(i.total)}</td></tr>
+      <tr><td>${bi("شركة التأمين", "Insurer")}: ${i.insurer.name} (${ltr(i.insurer.coverage + "%")})</td><td class="n">${money(i.insurer.share)}</td></tr>
+      <tr><td>${bi("حصة العميل", "Client share")}</td><td class="n">${money(i.client_share)}</td></tr>
+    </table>
+    <table>
+      <thead><tr><th>${bi("المدفوعات", "Payments")}</th><th>${bi("التاريخ", "Date")}</th><th class="n">${bi("المبلغ", "Amount")}</th></tr></thead>
+      <tbody>${i.payments.map(p => `<tr><td>${bi(...p.type)}</td><td>${ltr(p.date)}</td><td class="n">${money(p.amount)}</td></tr>`).join("")}</tbody>
+    </table>
+    <table class="totals"><tr class="strong"><td>${bi("المتبقي على العميل", "Balance due")}</td><td class="n">${money(i.balance)}</td></tr></table>
+    <p class="note muted" style="margin-top:1.2em">${bi("شكراً لزيارتكم", "Thank you for your visit")}</p>
+  </div>`
+}
+
+function orderBlock(o, withBranch) {
+  return `
+    <div class="row">
+      <div><div class="muted">${t("order")}</div><div class="big ltr">${o.number}</div></div>
+      ${withBranch ? `<div style="text-align:end"><div class="big">${branch.name[S.lang === "ar" ? 0 : 1]}</div></div>` : ""}
+    </div>
+    <div class="row" style="margin-top:.4em">
+      <div>${t("client")}: <b>${o.client}</b></div>
+      <div>${t("date")}: ${ltr(o.date)} · ${t("invoiceNo")}: ${ltr(o.invoice)}</div>
+    </div>
+    <table>
+      <thead><tr><th>${t("lens")}</th><th>${t("brand")}</th><th>${t("type")}</th><th>${t("desc")}</th><th class="n">${t("qty")}</th></tr></thead>
+      <tbody>${o.lines.map(l => `<tr><td dir="ltr" style="text-align:start">${l.name}</td><td>${l.brand}</td><td>${t(l.type)}</td><td dir="ltr" style="text-align:start">${l.desc}</td><td class="n">${l.qty}</td></tr>`).join("")}</tbody>
+    </table>
+    <div class="box">
+      <b>${t("rx")}</b>
+      <table class="rx">
+        <thead><tr><th></th><th>SPH</th><th>CYL</th><th>AXIS</th><th>ADD</th></tr></thead>
+        <tbody>${["R", "L"].map(e => `<tr><td>${e}</td>${o.rx[e].map(v => `<td>${v}</td>`).join("")}</tr>`).join("")}</tbody>
+      </table>
+      <div>${t("pdL")}: <b class="ltr">${o.rx.pd} mm</b></div>
+      ${o.rx.notes ? `<div class="note">${t("rxNotes")}: <span dir="auto">${o.rx.notes}</span></div>` : ""}
+    </div>
+    ${o.notes ? `<div class="note" style="margin-top:.5em">${t("notes")}: <span dir="auto">${o.notes}</span></div>` : ""}`
+}
+
+function slipDoc() {
+  return `<div class="muted" style="margin-bottom:.4em">${t("slip")}</div>${orderBlock(orders[0], true)}`
+}
+
+function sheetDoc() {
+  return `
+    <div class="row"><h2>${t("sheet")}</h2><div style="text-align:end"><b>${branch.name[S.lang === "ar" ? 0 : 1]}</b><br>${t("generated")}: ${ltr("30/11/2026 15:05")} · ${t("count")}: ${orders.length}</div></div>
+    <hr class="sep">
+    ${orders.map(o => `<div class="order">${orderBlock(o, false)}</div>`).join("")}`
+}
+
+function render() {
+  if (!RANGE[S.doc].includes(S.paper)) S.paper = RANGE[S.doc][0]
+  const isInv = S.doc === "invoice"
+  document.documentElement.lang = isInv ? "ar" : S.lang
+  document.documentElement.dir = isInv || S.lang === "ar" ? "rtl" : "ltr"
+  const btn = (grp, key, val, label, on) => `<button class="${on ? "on" : ""}" onclick="S.${key}='${val}';render()">${label}</button>`
+  document.getElementById("docs").innerHTML = Object.entries(DOCS).map(([k, v]) => btn("docs", "doc", k, v, S.doc === k)).join("")
+  document.getElementById("papers").innerHTML = RANGE[S.doc].map(p => btn("papers", "paper", p, p, S.paper === p)).join("")
+  document.getElementById("langs").innerHTML = isInv ? `<span class="muted">Always bilingual</span>` :
+    ["ar", "en"].map(l => btn("langs", "lang", l, l === "ar" ? "العربية" : "English", S.lang === l)).join("")
+  const paper = document.getElementById("paper")
+  paper.dataset.p = S.paper
+  paper.innerHTML = { invoice: invoiceDoc, slip: slipDoc, sheet: sheetDoc }[S.doc]()
+  history.replaceState(null, "", `?doc=${S.doc}&paper=${S.paper}&lang=${S.lang}`)
+}
+render()
+</script>
+</body>
+</html>
