@@ -1,0 +1,346 @@
+<!doctype html>
+<!--
+  PROTOTYPE — throwaway. Not production code. Lives on branch prototype/pos-counter-sale only.
+  Question (wayfinder "POS counter-sale prototype"): how should the counter-sale loop look and behave?
+  Plan: three structurally different variants of the whole loop on one page, switchable via ?variant=A|B|C
+  (floating bar or ← → keys). Shared in-memory mock state, so a sale in progress survives a variant switch.
+  Tokens are the design-system spec's (.kiro/specs/design-system/design.md). Press "?" to show the live state.
+-->
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>نموذج أولي — البيع على الكاونتر</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --background:#fff;--foreground:#171717;--card:#fff;--muted:#f4f4f5;--muted-foreground:#52525b;
+  --primary:#e00000;--primary-foreground:#fff;--brand:#fc0000;--destructive:#9f1239;
+  --success:#15803d;--success-soft:#dcfce7;--success-soft-fg:#166534;
+  --warning-soft:#fef3c7;--warning-soft-fg:#92400e;--info-soft:#dbeafe;--info-soft-fg:#1e40af;
+  --destructive-soft:#ffe4e6;--border:#e5e5e5;--input:#d4d4d4;--ring:#e00000;--radius:.5rem;
+  --font-sans:"Inter","Noto Sans Arabic",sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.6 var(--font-sans);color:var(--foreground);background:#fafafa}
+button,input,select{font:inherit}
+.num{font-variant-numeric:tabular-nums}
+h1,h2,h3{margin:0;line-height:1.3}h1{font-size:24px}h2{font-size:20px}h3{font-size:16px}
+small,.sub{font-size:14px;color:var(--muted-foreground)}
+.btn{height:44px;padding-inline:16px;border-radius:var(--radius);border:1px solid var(--input);background:#fff;cursor:pointer;font-weight:600;display:inline-flex;align-items:center;gap:8px;justify-content:center}
+.btn.sm{height:36px;padding-inline:12px;font-size:14px}
+.btn.primary{background:var(--primary);color:var(--primary-foreground);border-color:var(--primary)}
+.btn.destructive{background:var(--destructive);color:#fff;border-color:var(--destructive)}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn:focus-visible,.in:focus-visible,.tile:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+.in{height:44px;border:1px solid var(--input);border-radius:var(--radius);padding-inline:12px;background:#fff;width:100%}
+.in.sm{height:36px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);box-shadow:0 1px 2px rgb(0 0 0/.05)}
+.pad{padding:16px}.row{display:flex;gap:12px;align-items:center}.col{display:flex;flex-direction:column;gap:12px}
+.grow{flex:1}.wrap{flex-wrap:wrap}.between{justify-content:space-between}
+.badge{display:inline-block;padding:0 10px;border-radius:999px;font-size:13px;font-weight:600;line-height:24px}
+.b-success{background:var(--success-soft);color:var(--success-soft-fg)}.b-success-solid{background:var(--success);color:#fff}
+.b-warning{background:var(--warning-soft);color:var(--warning-soft-fg)}.b-info{background:var(--info-soft);color:var(--info-soft-fg)}
+.b-neutral{background:var(--muted);color:#3f3f46}.b-destructive{background:var(--destructive-soft);color:var(--destructive)}
+table{width:100%;border-collapse:collapse}th,td{text-align:start;padding:8px;border-bottom:1px solid var(--border)}th{font-size:14px;color:var(--muted-foreground);font-weight:600}
+.alert{border-radius:var(--radius);padding:10px 14px;font-size:14px}
+.alert.warn{background:var(--warning-soft);color:var(--warning-soft-fg)}.alert.err{background:var(--destructive-soft);color:var(--destructive)}.alert.ok{background:var(--success-soft);color:var(--success-soft-fg)}
+kbd{border:1px solid var(--input);border-bottom-width:2px;border-radius:4px;padding:0 5px;font:12px var(--font-sans);background:#fff}
+/* header */
+.hdr{display:flex;align-items:center;gap:16px;padding:8px 16px;background:#fff;border-bottom:1px solid var(--border);position:sticky;top:0;z-index:5}
+.logo{color:var(--brand);font-weight:700;letter-spacing:2px;border:2px solid var(--brand);border-radius:999px;padding:2px 14px;font-size:14px}
+/* rx grid */
+.rx{display:grid;grid-template-columns:60px repeat(4,1fr);gap:6px;align-items:center}
+.rx .h{font-size:13px;color:var(--muted-foreground);text-align:center}
+.rx input{text-align:center}
+/* steps (A) */
+.steps{display:flex;gap:8px;padding:16px;justify-content:center}
+.step{display:flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:var(--muted);color:var(--muted-foreground);font-weight:600;font-size:14px}
+.step.on{background:var(--foreground);color:#fff}.step.done{background:var(--success-soft);color:var(--success-soft-fg)}
+.stage{max-width:880px;margin:0 auto;padding:0 16px 120px}
+/* panes (B) */
+.panes{display:grid;grid-template-columns:320px 1fr 340px;gap:12px;padding:12px;height:calc(100vh - 61px)}
+.panes>.card{overflow:auto}
+/* register (C) */
+.reg{display:grid;grid-template-columns:1fr 380px;height:calc(100vh - 61px)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.tile{border:1px solid var(--border);border-radius:var(--radius);background:#fff;padding:12px;text-align:start;cursor:pointer;min-height:96px;display:flex;flex-direction:column;justify-content:space-between}
+.tile:hover{border-color:var(--foreground)}
+.chip{border:1px solid var(--input);border-radius:999px;padding:4px 12px;background:#fff;cursor:pointer;font-size:14px}
+.chip.on{background:var(--foreground);color:#fff;border-color:var(--foreground)}
+.numpad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.numpad .btn{height:56px;font-size:20px}
+/* modal */
+.scrim{position:fixed;inset:0;background:rgb(0 0 0/.4);display:grid;place-items:center;z-index:20}
+.modal{background:#fff;border-radius:12px;max-width:560px;width:calc(100% - 32px);padding:20px;box-shadow:0 10px 30px rgb(0 0 0/.2);max-height:90vh;overflow:auto}
+/* prototype chrome */
+.switcher{position:fixed;bottom:16px;inset-inline-start:50%;transform:translateX(50%);background:#111;color:#fff;border-radius:999px;padding:6px 8px;display:flex;gap:8px;align-items:center;z-index:50;box-shadow:0 6px 20px rgb(0 0 0/.35);direction:ltr;font:600 14px Inter,sans-serif}
+.switcher button{background:#333;color:#fff;border:0;border-radius:999px;width:32px;height:32px;cursor:pointer}
+.state{position:fixed;bottom:70px;left:16px;width:380px;max-height:50vh;overflow:auto;background:#111;color:#a7f3d0;font:12px/1.4 ui-monospace,monospace;padding:12px;border-radius:8px;z-index:50;direction:ltr;white-space:pre}
+.proto-tag{position:fixed;top:8px;left:8px;background:#111;color:#fff;font:600 11px Inter,sans-serif;padding:2px 8px;border-radius:4px;z-index:60;direction:ltr}
+</style>
+</head>
+<body>
+<div class="proto-tag">PROTOTYPE · throwaway</div>
+<div id="root"></div>
+<script>
+// ---------- mock data (in memory) ----------
+const BRANCH={name:"فرع وسط البلد",code:"B01",cap:10};
+const USER={name:"منى أحمد",role:"employee"};
+const INSURERS={ins1:{name:"تأمين النيل (وهمي)",coverage:80}};
+const CLIENTS=[
+ {id:"c1",name:"محمد علي",phone:"01012345678",insurer:"ins1",
+  rx:[{date:"2026-09-10",r:{sph:"-1.25",cyl:"-0.50",axis:"90",add:""},l:{sph:"-1.00",cyl:"",axis:"",add:""},pd:"62"}]},
+ {id:"c2",name:"سارة محمود",phone:"01198765432",insurer:null,rx:[]},
+];
+const LT={single_vision:"أحادية البؤرة",bifocal:"ثنائية البؤرة",progressive:"متعددة البؤر",office:"مكتبية"};
+const PRODUCTS=[
+ {id:"p1",title:"عدسة 1.56 مقاومة للخدش",subtype:"lens",lt:"single_vision",price:450},
+ {id:"p2",title:"عدسة 1.6 بلو كت",subtype:"lens",lt:"single_vision",price:900},
+ {id:"p3",title:"عدسة متعددة البؤر 1.67",subtype:"lens",lt:"progressive",price:3200},
+ {id:"p4",title:"عدسة ثنائية 1.5",subtype:"lens",lt:"bifocal",price:700},
+ {id:"p5",title:"عدسة مكتبية 1.6",subtype:"lens",lt:"office",price:1500},
+ {id:"p6",title:"إطار Carera C-102 أسود",subtype:"frame",price:1800,stock:4},
+ {id:"p7",title:"إطار معدني ذهبي M-55",subtype:"frame",price:2400,stock:1},
+ {id:"p8",title:"جراب نظارة",subtype:"supply",price:80,stock:30},
+ {id:"p9",title:"عدسات لاصقة يومية (30)",subtype:"supply",price:650,stock:6},
+ {id:"p10",title:"بخاخ تنظيف",subtype:"supply",price:60,stock:0},
+];
+const SUB={lens:"عدسات",frame:"إطارات",supply:"مستلزمات"};
+// ---------- state ----------
+const blankRx=()=>({r:{sph:"",cyl:"",axis:"",add:""},l:{sph:"",cyl:"",axis:"",add:""},pd:""});
+const S={
+ variant:new URLSearchParams(location.search).get("variant")||"A",
+ drawerOpen:false,checkedIn:false,showState:false,online:true,
+ q:"",client:null,newClient:null,rxDraft:null,
+ pq:"",psub:"all",plt:"all",lines:[],discType:"pct",discVal:"",code:"",useIns:true,
+ invoice:null,payAmt:"",payMethod:"cash",confirmLater:false,
+ orderPrompt:false,order:null,step:1,modal:null,msg:null,seq:123,numpadTarget:"pay"
+};
+// ---------- helpers ----------
+const fmtM=n=>new Intl.NumberFormat("ar-EG-u-nu-latn",{style:"currency",currency:"EGP"}).format(n||0);
+const M=n=>`<bdi class="num">${fmtM(n)}</bdi>`;
+const N=s=>`<bdi class="num" dir="ltr">${s}</bdi>`;
+const r2=n=>Math.round(n*100)/100;
+function calc(){
+ const sub=r2(S.lines.reduce((a,l)=>a+l.price*l.qty,0));
+ const v=parseFloat(S.discVal)||0;
+ const disc=r2(Math.min(sub,S.discType==="pct"?sub*v/100:v));
+ const total=r2(sub-disc);
+ const pct=sub?disc/sub*100:0;
+ const capHit=pct>BRANCH.cap+1e-9;
+ const ins=S.client&&S.client.insurer&&S.useIns?INSURERS[S.client.insurer]:null;
+ const insShare=ins?r2(total*ins.coverage/100):0;
+ return {sub,disc,total,pct,capHit,ins,insShare,clientShare:r2(total-insShare)};
+}
+function paid(){return S.invoice?r2(S.invoice.payments.reduce((a,p)=>a+p.amt,0)):0}
+function balance(){return S.invoice?r2(S.invoice.clientShare-paid()):0}
+const hasLens=()=>S.lines.some(l=>l.subtype==="lens");
+const invStatus=()=>{if(!S.invoice)return null;const p=paid();return p<=0?"unpaid":p<S.invoice.clientShare?"partially_paid":"paid"};
+const BADGE={unpaid:["غير مدفوعة","b-warning"],partially_paid:["مدفوعة جزئيًا","b-info"],paid:["مدفوعة","b-success"],pending:["قيد الانتظار","b-neutral"],at_lab:["في المعمل","b-info"],ready:["جاهزة","b-success-solid"]};
+const badge=s=>s?`<span class="badge ${BADGE[s][1]}">${BADGE[s][0]}</span>`:"";
+// ---------- actions ----------
+const A={
+ search(){},
+ pickClient(id){S.client=CLIENTS.find(c=>c.id===id);S.newClient=null;S.q=S.client.phone;if(S.variant==="A")S.step=2;S.modal=null},
+ startNew(){S.newClient={name:"",phone:S.q}},
+ saveNew(){const n=S.newClient;if(!n.name||!/^\d{7,15}$/.test(n.phone)){S.msg={t:"err",m:"الاسم مطلوب ورقم الهاتف من 7 إلى 15 رقمًا"};return}
+  if(CLIENTS.some(c=>c.phone===n.phone)){S.msg={t:"err",m:"رقم الهاتف مسجّل لعميل آخر"};return}
+  const c={id:"c"+(CLIENTS.length+1),name:n.name,phone:n.phone,insurer:null,rx:[]};CLIENTS.push(c);A.pickClient(c.id)},
+ clearClient(){Object.assign(S,{client:null,q:"",newClient:null,rxDraft:null,lines:[],invoice:null,order:null,orderPrompt:false,step:1,discVal:"",code:""})},
+ newRx(){const c=S.client.rx[0];S.rxDraft=c?JSON.parse(JSON.stringify({r:c.r,l:c.l,pd:c.pd})):blankRx()},
+ saveRx(){const d=S.rxDraft;for(const e of["r","l"]){if(d[e].cyl&&parseFloat(d[e].cyl)!==0&&!d[e].axis){S.msg={t:"err",m:"المحور مطلوب عندما تكون الأسطوانة غير صفر"};return}}
+  S.client.rx.unshift({date:"2026-11-30",...d});S.rxDraft=null;if(S.modal==="rx")S.modal=null},
+ add(id){if(S.invoice)return;const p=PRODUCTS.find(x=>x.id===id);if(p.stock===0){S.msg={t:"err",m:`لا يوجد مخزون من «${p.title}»`};return}
+  const l=S.lines.find(x=>x.id===id);if(l)l.qty++;else S.lines.push({...p,qty:1})},
+ inc(id,d){const l=S.lines.find(x=>x.id===id);l.qty+=d;if(l.qty<1)S.lines=S.lines.filter(x=>x!==l)},
+ confirmInvoice(){const c=calc();if(!S.lines.length)return;
+  if(c.capHit&&!/^\d{6}$/.test(S.code)){S.msg={t:"err",m:`الخصم يتجاوز الحد (${BRANCH.cap}%). أدخل كود موافقة المدير.`};return}
+  S.seq++;S.invoice={number:`${BRANCH.code}-${String(S.seq).padStart(6,"0")}`,...c,payments:[]};
+  S.payAmt=String(c.clientShare);S.payMethod=S.drawerOpen?"cash":"card";S.msg={t:"ok",m:`تم إنشاء الفاتورة ${S.invoice.number}`};
+  if(S.variant==="A")S.step=4;if(S.variant==="C")S.modal="pay"},
+ pay(){const a=parseFloat(S.payAmt);const b=balance();
+  if(S.payMethod==="cash"&&!S.drawerOpen){S.msg={t:"err",m:"الدرج مغلق — اطلب من المدير فتحه، أو ادفع بالبطاقة."};return}
+  if(!(a>0)||a>b+1e-9){S.msg={t:"err",m:"المبلغ يجب أن يكون أكبر من صفر ولا يتجاوز المتبقي"};return}
+  S.invoice.payments.push({method:S.payMethod,amt:r2(a)});S.payAmt=String(balance());S.msg={t:"ok",m:`تم تسجيل ${fmtM(a)}`};A.afterPay()},
+ payLater(){if(!S.confirmLater){S.confirmLater=true;return}S.confirmLater=false;S.msg={t:"warn",m:"تم إنشاء الفاتورة بدون دفع (ادفع لاحقًا)"};A.afterPay()},
+ afterPay(){if(hasLens()&&!S.order){S.orderPrompt=true;if(S.variant==="A")S.step=5;if(S.variant==="C")S.modal="order"}else if(S.variant==="A")S.step=5;else if(S.variant==="C")S.modal=null},
+ createOrder(){S.order={number:"ORD-"+S.invoice.number.slice(4),status:"pending",workshop:"معمل المهندسين"};S.orderPrompt=false;if(S.variant==="C")S.modal=null},
+ skipOrder(){S.orderPrompt=false;if(S.variant==="C")S.modal=null},
+ newSale(){A.clearClient()},
+ toggleDrawer(){S.drawerOpen=!S.drawerOpen},toggleCheck(){S.checkedIn=!S.checkedIn},toggleOnline(){S.online=!S.online},
+ step(n){S.step=n},modal(m){S.modal=m},close(){S.modal=null;S.confirmLater=false},
+ np(k){const key=S.numpadTarget==="pay"?"payAmt":"discVal";let v=S[key];if(k==="del")v=v.slice(0,-1);else if(k==="."){if(!v.includes("."))v+=v?".":"0."}else v+=k;S[key]=v},
+ variant(d){const vs=["A","B","C"];S.variant=vs[(vs.indexOf(S.variant)+d+3)%3];const u=new URL(location);u.searchParams.set("variant",S.variant);history.replaceState(null,"",u);S.modal=null},
+};
+// ---------- shared pieces ----------
+const header=()=>`<header class="hdr">
+ <span class="logo">CARERA VISION</span>
+ <div class="col" style="gap:0"><b>${BRANCH.name}</b><small>${USER.name} · موظف</small></div>
+ <div class="grow"></div>
+ <span class="badge ${S.drawerOpen?"b-success":"b-neutral"}">الدرج: ${S.drawerOpen?"مفتوح":"مغلق"}</span>
+ <button class="btn sm ghost" data-a="toggleDrawer" title="للنموذج فقط: يفتحه المدير">${S.drawerOpen?"(إغلاق)":"(فتح)"} للتجربة</button>
+ <button class="btn sm ${S.checkedIn?"":"primary"}" data-a="toggleCheck">${S.checkedIn?"تسجيل انصراف":"تسجيل حضور"}</button>
+ <button class="btn sm ghost" title="الإشعارات">🔔 <span class="badge b-destructive">1</span></button>
+ <button class="btn sm ghost" data-a="toggleOnline" title="محاكاة انقطاع الاتصال">${S.online?"متصل":"غير متصل"}</button>
+</header>
+${S.online?"":`<div class="alert err" style="border-radius:0;text-align:center">لا يوجد اتصال بالخادم — تم إيقاف جميع الإجراءات حتى يعود الاتصال.</div>`}
+${S.msg?`<div class="alert ${S.msg.t}" style="border-radius:0">${S.msg.m}</div>`:""}`;
+
+function clientSearch(compact){
+ const q=S.q.trim();const res=q?CLIENTS.filter(c=>c.phone.includes(q)||c.name.includes(q)):[];
+ return `<div class="col">
+  <input class="in" id="q" data-bind="q" placeholder="ابحث برقم الهاتف أو الاسم" value="${S.q}" autofocus>
+  ${q&&!res.length&&!S.newClient?`<div class="alert warn row between">لا يوجد عميل بهذا الرقم.<button class="btn sm primary" data-a="startNew">عميل جديد</button></div>`:""}
+  ${res.map(c=>`<button class="btn" style="justify-content:space-between;height:auto;padding:10px 14px" data-a="pickClient" data-v="${c.id}"><span>${c.name}</span>${N(c.phone)}</button>`).join("")}
+  ${S.newClient?`<div class="card pad col"><h3>عميل جديد</h3>
+    <input class="in" id="nn" data-bind="newClient.name" placeholder="الاسم" value="${S.newClient.name}">
+    <input class="in num" id="np" dir="ltr" data-bind="newClient.phone" placeholder="رقم الهاتف" value="${S.newClient.phone}">
+    <div class="row"><button class="btn primary" data-a="saveNew">حفظ</button><button class="btn ghost" data-a="clearClient">إلغاء</button></div></div>`:""}
+  ${compact?"":`<small>اختصار: <kbd>Enter</kbd> لأول نتيجة</small>`}
+ </div>`;
+}
+function clientCard(){const c=S.client;if(!c)return"";const ins=c.insurer?INSURERS[c.insurer]:null;
+ return `<div class="row between"><div class="col" style="gap:0"><h3>${c.name}</h3><small>${N(c.phone)}${ins?` · ${ins.name} (${N(ins.coverage+"%")})`:""}</small></div>
+ ${S.invoice?"":`<button class="btn sm ghost" data-a="clearClient">تغيير</button>`}</div>`}
+function rxView(){const c=S.client;const x=c.rx[0];
+ if(S.rxDraft)return rxForm();
+ return `<div class="col">${x?`<div class="row between"><b>الوصفة الحالية</b><small>${N(x.date.split("-").reverse().join("/"))}</small></div>
+  <div class="rx"><span></span><span class="h">SPH</span><span class="h">CYL</span><span class="h">AXIS</span><span class="h">ADD</span>
+  ${["r","l"].map(e=>`<b>${e==="r"?"يمين":"يسار"}</b>${["sph","cyl","axis","add"].map(k=>`<span class="num" style="text-align:center" dir="ltr">${x[e][k]||"—"}</span>`).join("")}`).join("")}</div>
+  <small>PD: ${N(x.pd||"—")} · ${c.rx.length} وصفة سابقة</small>`:`<div class="alert warn">لا توجد وصفة لهذا العميل.</div>`}
+  <button class="btn sm" data-a="newRx">${x?"وصفة جديدة (تبدأ من الحالية)":"إضافة وصفة"}</button></div>`}
+function rxForm(){const d=S.rxDraft;
+ return `<div class="col"><b>وصفة جديدة</b><div class="rx"><span></span><span class="h">SPH</span><span class="h">CYL</span><span class="h">AXIS</span><span class="h">ADD</span>
+ ${["r","l"].map(e=>`<b>${e==="r"?"يمين":"يسار"}</b>${["sph","cyl","axis","add"].map(k=>`<input class="in sm num" dir="ltr" id="rx-${e}-${k}" data-bind="rxDraft.${e}.${k}" value="${d[e][k]}" inputmode="decimal" ${k==="axis"?'step="1"':'step="0.25"'}>`).join("")}`).join("")}</div>
+ <div class="row"><span>PD</span><input class="in sm num" style="width:100px" dir="ltr" id="rx-pd" data-bind="rxDraft.pd" value="${d.pd}"><div class="grow"></div>
+ <button class="btn sm primary" data-a="saveRx">حفظ الوصفة</button><button class="btn sm ghost" data-a="${S.modal?"close":"newRxCancel"}">إلغاء</button></div>
+ <small>القيم بخطوات 0.25؛ المحور مطلوب عندما تكون الأسطوانة ≠ 0.</small></div>`}
+A.newRxCancel=()=>{S.rxDraft=null};
+function filtered(){const q=S.pq.trim();return PRODUCTS.filter(p=>(S.psub==="all"||p.subtype===S.psub)&&(S.plt==="all"||p.lt===S.plt)&&(!q||p.title.includes(q)))}
+function filters(){return `<div class="row wrap">
+ ${["all","lens","frame","supply"].map(s=>`<button class="chip ${S.psub===s?"on":""}" data-a="set" data-k="psub" data-v="${s}">${s==="all"?"الكل":SUB[s]}</button>`).join("")}
+ ${S.psub==="lens"?`<span class="sub">|</span>${["all",...Object.keys(LT)].map(t=>`<button class="chip ${S.plt===t?"on":""}" data-a="set" data-k="plt" data-v="${t}">${t==="all"?"كل الأنواع":LT[t]}</button>`).join("")}`:""}</div>`}
+A.set=(k,v)=>{S[k]=v;if(k==="psub")S.plt="all"};
+function productList(){return `<div class="col"><input class="in" id="pq" data-bind="pq" placeholder="ابحث عن منتج"> ${filters()}
+ <table><thead><tr><th>المنتج</th><th>النوع</th><th>السعر</th><th>المخزون</th><th></th></tr></thead><tbody>
+ ${filtered().map(p=>`<tr><td>${p.title}</td><td><small>${p.lt?LT[p.lt]:SUB[p.subtype]}</small></td><td>${M(p.price)}</td><td>${p.stock===undefined?"—":N(p.stock)}</td>
+ <td><button class="btn sm" data-a="add" data-v="${p.id}" ${S.invoice||p.stock===0?"disabled":""}>إضافة</button></td></tr>`).join("")}</tbody></table></div>`}
+function linesTable(){if(!S.lines.length)return `<div class="sub" style="text-align:center;padding:24px">لم تُضف أي أصناف بعد.</div>`;
+ return `<table><thead><tr><th>الصنف</th><th>الكمية</th><th>الإجمالي</th></tr></thead><tbody>${S.lines.map(l=>`<tr><td>${l.title}<br><small>${M(l.price)}</small></td>
+ <td><div class="row" style="gap:4px">${S.invoice?N(l.qty):`<button class="btn sm" data-a="inc" data-v="${l.id}" data-d="-1">−</button>${N(l.qty)}<button class="btn sm" data-a="inc" data-v="${l.id}" data-d="1">+</button>`}</div></td>
+ <td>${M(l.price*l.qty)}</td></tr>`).join("")}</tbody></table>`}
+function discountBox(){const c=calc();if(S.invoice)return"";
+ return `<div class="col"><div class="row"><span>الخصم</span><select class="in sm" style="width:90px" id="dt" data-bind="discType"><option value="pct" ${S.discType==="pct"?"selected":""}>%</option><option value="amt" ${S.discType==="amt"?"selected":""}>ج.م</option></select>
+ <input class="in sm num" dir="ltr" id="dv" data-bind="discVal" value="${S.discVal}" placeholder="0"></div>
+ <small>حد الخصم في الفرع ${N(BRANCH.cap+"%")} بدون موافقة.</small>
+ ${c.capHit?`<div class="alert warn col" style="gap:6px">الخصم ${N(c.pct.toFixed(1)+"%")} يتجاوز الحد. اطلب كود موافقة من المدير (صالح 10 دقائق).
+  <input class="in sm num" dir="ltr" id="code" data-bind="code" value="${S.code}" placeholder="كود من 6 أرقام" maxlength="6"></div>`:""}
+ ${S.client&&S.client.insurer?`<label class="row"><input type="checkbox" data-a="toggleIns" ${S.useIns?"checked":""}> تطبيق التأمين: ${INSURERS[S.client.insurer].name}</label>`:""}</div>`}
+A.toggleIns=()=>{S.useIns=!S.useIns};
+function summary(){const c=S.invoice||calc();
+ return `<div class="col" style="gap:4px">
+ <div class="row between"><span>المجموع</span>${M(c.sub)}</div>
+ <div class="row between"><span>الخصم</span>${M(-c.disc)}</div>
+ <div class="row between"><b>الإجمالي</b><b>${M(c.total)}</b></div>
+ ${c.ins?`<div class="row between"><small>حصة التأمين (${N(c.ins.coverage+"%")})</small>${M(c.insShare)}</div>`:""}
+ <div class="row between"><b>حصة العميل</b><b>${M(c.clientShare)}</b></div>
+ ${S.invoice?`<div class="row between"><small>المدفوع</small>${M(paid())}</div><div class="row between"><b>المتبقي</b><b>${M(balance())}</b></div><div class="row between"><small>${N(S.invoice.number)}</small>${badge(invStatus())}</div>`:""}
+ </div>`}
+function payForm(big){const b=balance();
+ if(b<=0)return `<div class="alert ok">تم سداد حصة العميل بالكامل.</div>`;
+ return `<div class="col">
+ <div class="row">${["cash","card"].map(m=>`<button class="btn ${S.payMethod===m?"primary":""} grow" data-a="set" data-k="payMethod" data-v="${m}">${m==="cash"?"نقدي":"بطاقة"}</button>`).join("")}</div>
+ ${!S.drawerOpen&&S.payMethod==="cash"?`<div class="alert err">الدرج مغلق — لا يمكن قبول نقدي. اطلب من المدير فتحه أو ادفع بالبطاقة.</div>`:""}
+ <div class="row"><input class="in num" style="${big?"height:64px;font-size:28px":""}" dir="ltr" id="pay" data-bind="payAmt" value="${S.payAmt}"><button class="btn sm" data-a="set" data-k="payAmt" data-v="${b}">الكل</button><button class="btn sm" data-a="set" data-k="payAmt" data-v="${r2(b/2)}">النصف</button></div>
+ ${big?`<div class="numpad">${["7","8","9","4","5","6","1","2","3",".","0","del"].map(k=>`<button class="btn" data-a="np" data-v="${k}">${k==="del"?"⌫":k}</button>`).join("")}</div>`:""}
+ <button class="btn primary" data-a="pay" ${S.online?"":"disabled"}>تسجيل الدفع</button>
+ ${S.invoice.payments.length?"":(S.confirmLater?`<div class="alert warn col">لن يُدفع أي عربون الآن. هل أنت متأكد؟<div class="row"><button class="btn sm destructive" data-a="payLater">نعم، ادفع لاحقًا</button><button class="btn sm ghost" data-a="close">رجوع</button></div></div>`
+   :`<button class="btn ghost" data-a="payLater">ادفع لاحقًا…</button>`)}
+ </div>`}
+function orderPrompt(){return `<div class="col"><h3>إنشاء أمر معمل؟</h3><small>الفاتورة بها عدسات. سيتم تعبئة الأمر بالوصفة الحالية.</small>
+ <select class="in"><option>معمل المهندسين</option><option>معمل مدينة نصر</option></select><input class="in" placeholder="ملاحظات (اختياري)">
+ <div class="row"><button class="btn primary" data-a="createOrder">إنشاء الأمر</button><button class="btn ghost" data-a="skipOrder">لا — تركيب في المحل</button></div></div>`}
+function doneBox(){return `<div class="col">
+ ${S.order?`<div class="row between"><span>أمر المعمل ${N(S.order.number)} · ${S.order.workshop}</span>${badge(S.order.status)}</div>
+ <button class="btn">مشاركة ورقة طلب العدسات</button>`:""}
+ <div class="row"><button class="btn">طباعة فاتورة العميل</button><button class="btn primary" data-a="newSale">بيع جديد</button></div></div>`}
+
+// ---------- Variant A: guided stepper, one task per screen ----------
+function VariantA(){
+ const names=["العميل","الوصفة","الفاتورة","الدفع","أمر المعمل"];
+ const st=S.step;const lbl=i=>`<span class="step ${i+1===st?"on":i+1<st?"done":""}">${N(i+1)} ${names[i]}</span>`;
+ let body="";
+ if(st===1)body=`<div class="card pad col"><h2>من العميل؟</h2>${clientSearch()}</div>`;
+ if(st===2)body=`<div class="card pad col">${clientCard()}<hr style="border:0;border-top:1px solid var(--border);width:100%">${rxView()}
+   <div class="row"><button class="btn ghost" data-a="step" data-v="1">→ رجوع</button><div class="grow"></div><button class="btn primary" data-a="step" data-v="3">التالي: الفاتورة ←</button></div></div>`;
+ if(st===3)body=`<div class="col"><div class="card pad">${clientCard()}</div><div class="card pad">${productList()}</div>
+   <div class="card pad col"><h3>الأصناف</h3>${linesTable()}${discountBox()}${summary()}
+   <div class="row"><button class="btn ghost" data-a="step" data-v="2">→ رجوع</button><div class="grow"></div><button class="btn primary" data-a="confirmInvoice" ${S.lines.length&&S.online?"":"disabled"}>تأكيد الفاتورة ←</button></div></div></div>`;
+ if(st===4)body=`<div class="row" style="align-items:flex-start"><div class="card pad grow">${summary()}</div><div class="card pad grow"><h2>الدفع</h2>${payForm()}</div></div>`;
+ if(st===5)body=`<div class="card pad col">${S.orderPrompt?orderPrompt():`<h2>تمت العملية ✓</h2>${summary()}${doneBox()}`}</div>`;
+ return header()+`<div class="steps">${names.map((_,i)=>lbl(i)).join('<span class="sub">‹</span>')}</div><div class="stage">${body}</div>`;
+}
+// ---------- Variant B: three-pane workspace, everything visible ----------
+function VariantB(){
+ return header()+`<div class="panes">
+ <section class="card pad col"><h3>العميل</h3>${S.client?clientCard()+rxView():clientSearch(true)}</section>
+ <section class="card pad col">${S.client?productList():`<div class="sub" style="margin:auto">اختر عميلًا أولًا (الجانب الأيمن).</div>`}</section>
+ <section class="card pad col"><h3>الفاتورة</h3>${linesTable()}${discountBox()}${summary()}
+  ${!S.invoice?`<button class="btn primary" data-a="confirmInvoice" ${S.lines.length&&S.client&&S.online?"":"disabled"}>تأكيد الفاتورة</button>`
+   :S.orderPrompt?orderPrompt():(balance()>0&&!S.invoice.closed?`<h3>الدفع</h3>${payForm()}`:doneBox())}
+ </section></div>`;
+}
+// ---------- Variant C: register — tiles + cart, payment & order as modals with numpad ----------
+function VariantC(){
+ const tiles=filtered().map(p=>`<button class="tile" data-a="add" data-v="${p.id}" ${S.invoice||p.stock===0?"disabled":""}>
+  <span>${p.title}</span><span class="row between"><small>${p.lt?LT[p.lt]:SUB[p.subtype]}${p.stock!==undefined?` · ${N(p.stock)}`:""}</small><b>${M(p.price)}</b></span></button>`).join("");
+ const client=S.client?`<button class="chip on" data-a="modal" data-v="client">${S.client.name} · ${N(S.client.phone)}</button><button class="chip" data-a="modal" data-v="rx">الوصفة</button>`
+   :`<button class="btn primary" data-a="modal" data-v="client">+ اختيار العميل <kbd>Ctrl K</kbd></button>`;
+ let modal="";
+ if(S.modal==="client")modal=`<h2>العميل</h2>${clientSearch(true)}`;
+ if(S.modal==="rx")modal=`<h2>الوصفة — ${S.client.name}</h2>${rxView()}<button class="btn ghost" data-a="close">إغلاق</button>`;
+ if(S.modal==="pay")modal=`<h2>الدفع ${N(S.invoice.number)}</h2>${summary()}${payForm(true)}<button class="btn ghost" data-a="close">إغلاق</button>`;
+ if(S.modal==="order")modal=orderPrompt();
+ return header()+`<div class="reg">
+ <main class="pad col" style="overflow:auto"><div class="row wrap">${client}<div class="grow"></div><input class="in" style="max-width:280px" id="pq" data-bind="pq" placeholder="بحث سريع عن منتج"></div>${filters()}<div class="tiles">${tiles}</div></main>
+ <aside class="card pad col" style="border-radius:0;overflow:auto"><h3>السلة</h3>${linesTable()}${discountBox()}<div class="grow"></div>${summary()}
+  ${!S.invoice?`<button class="btn primary" style="height:56px;font-size:20px" data-a="confirmInvoice" ${S.lines.length&&S.client&&S.online?"":"disabled"}>الدفع ${M(calc().clientShare)}</button>`
+   :balance()>0?`<button class="btn primary" data-a="modal" data-v="pay">استكمال الدفع</button>${doneBox()}`:doneBox()}
+ </aside></div>${modal?`<div class="scrim" data-a="close"><div class="modal col" data-stop>${modal}</div></div>`:""}`;
+}
+// ---------- render + wiring ----------
+const VARIANTS={A:["A","معالج بخطوات"],B:["B","مساحة عمل بثلاث لوحات"],C:["C","كاشير: بلاطات وسلة"]};
+function render(){
+ const f=document.activeElement;const fid=f&&f.id;const pos=f&&f.selectionStart;
+ const v={A:VariantA,B:VariantB,C:VariantC}[S.variant]||VariantA;
+ document.getElementById("root").innerHTML=v()+`<div class="switcher"><button data-a="variant" data-v="-1">‹</button><span>${VARIANTS[S.variant].join(" · ")}</span><button data-a="variant" data-v="1">›</button><button data-a="toggleState" title="state (?)">?</button></div>`
+  +(S.showState?`<div class="state">${JSON.stringify({variant:S.variant,step:S.step,drawerOpen:S.drawerOpen,checkedIn:S.checkedIn,online:S.online,client:S.client&&S.client.name,lines:S.lines.map(l=>[l.title,l.qty]),totals:calc(),invoice:S.invoice&&{number:S.invoice.number,payments:S.invoice.payments,status:invStatus(),balance:balance()},order:S.order,modal:S.modal},null,2)}</div>`:"");
+ if(fid){const el=document.getElementById(fid);if(el){el.focus();try{el.setSelectionRange(pos,pos)}catch(e){}}}
+}
+A.toggleState=()=>{S.showState=!S.showState};
+document.addEventListener("click",e=>{
+ if(e.target.closest("[data-stop]")&&!e.target.closest("[data-a]"))return;
+ const b=e.target.closest("[data-a]");if(!b||b.disabled)return;
+ if(b.classList.contains("scrim")&&e.target!==b)return;
+ const a=b.dataset.a,v=b.dataset.v;S.msg=null;
+ if(a==="variant")A.variant(+v);else if(a==="set")A.set(b.dataset.k,v);else if(a==="inc")A.inc(v,+b.dataset.d);else if(a==="step")A.step(+v);else A[a]&&A[a](v);
+ render();
+});
+document.addEventListener("input",e=>{const p=e.target.dataset.bind;if(!p)return;const ks=p.split(".");let o=S;for(const k of ks.slice(0,-1))o=o[k];o[ks.at(-1)]=e.target.value;
+ if(e.target.id==="pay")S.numpadTarget="pay";render()});
+document.addEventListener("change",e=>{const p=e.target.dataset.bind;if(p&&e.target.tagName==="SELECT"){S[p]=e.target.value;render()}});
+document.addEventListener("keydown",e=>{
+ const typing=e.target.matches("input,textarea,select,[contenteditable]");
+ if(e.key==="Enter"&&e.target.id==="q"){const q=S.q.trim();const r=CLIENTS.find(c=>c.phone.includes(q)||c.name.includes(q));if(r){A.pickClient(r.id);render()}return}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();if(S.variant==="C"){S.modal="client"}render();document.getElementById("q")?.focus();return}
+ if(e.key==="Escape"&&S.modal){A.close();render();return}
+ if(typing)return;
+ if(e.key==="ArrowLeft"){A.variant(1);render()}if(e.key==="ArrowRight"){A.variant(-1);render()}
+ if(e.key==="?"){A.toggleState();render()}
+});
+render();
+</script>
+</body>
+</html>
